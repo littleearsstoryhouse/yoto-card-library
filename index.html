@@ -4,7 +4,7 @@
 <body><header><h1>Yoto 卡片庫</h1><div class="sub">共 2427 張 · 更新 2026-12-26</div></header>
 <main><input type="search" id="q" placeholder="搜尋卡名…">
 <section id="account-panel" style="background:#fff;border:1px solid #eee;border-radius:10px;margin:8px 0;padding:12px">
-<h2 style="font-size:16px">我嘅清單</h2><a class="chip" id="auth-btn" href="https://zsztyzmbdjwldkidlnkj.supabase.co/auth/v1/authorize?provider=github&amp;redirect_to=https%3A%2F%2Flittleearsstoryhouse.github.io%2Fyoto-card-library%2F" style="display:inline-flex;align-items:center;min-height:44px;padding:10px 18px;font-size:15px;font-weight:700;touch-action:manipulation;-webkit-tap-highlight-color:transparent;position:relative;z-index:2;text-decoration:none;color:#222;background:#fff">用 GitHub 登入</a><button type="button" class="chip" id="auth-logout" hidden style="min-height:44px;padding:10px 18px;font-size:15px;font-weight:700">登出</button><span class="meta" id="auth-status">載入中…</span><span class="meta" id="auth-note"></span>
+<h2 style="font-size:16px">我嘅清單</h2><a class="chip" id="auth-btn" href="https://zsztyzmbdjwldkidlnkj.supabase.co/auth/v1/authorize?provider=github&amp;redirect_to=https%3A%2F%2Flittleearsstoryhouse.github.io%2Fyoto-card-library%2F" style="display:inline-flex;align-items:center;min-height:44px;padding:10px 18px;font-size:15px;font-weight:700;touch-action:manipulation;-webkit-tap-highlight-color:transparent;position:relative;z-index:2;text-decoration:none;color:#222;background:#fff">用 GitHub 登入</a><a class="chip" id="auth-btn-google" href="https://zsztyzmbdjwldkidlnkj.supabase.co/auth/v1/authorize?provider=google&amp;redirect_to=https%3A%2F%2Flittleearsstoryhouse.github.io%2Fyoto-card-library%2F" style="display:inline-flex;align-items:center;min-height:44px;padding:10px 18px;font-size:15px;font-weight:700;touch-action:manipulation;-webkit-tap-highlight-color:transparent;position:relative;z-index:2;text-decoration:none;color:#222;background:#fff">用 Google 登入</a><span class="meta" id="auth-google-note">（Google 登入要管理員喺 Supabase 啟用後先用到）</span><button type="button" class="chip" id="auth-logout" hidden style="min-height:44px;padding:10px 18px;font-size:15px;font-weight:700">登出</button><span class="meta" id="auth-status">載入中…</span><span class="meta" id="auth-note"></span>
 <div class="chips" id="mine-filters"></div>
 </section>
 <script>
@@ -22,7 +22,7 @@ load();})();
 </script>
 <div id="filters"></div>
 <details><summary>關於／說明</summary>
-<p class="meta">封面圖同官網連結需要上網載入，其餘內容離線都睇到。用 GitHub 登入後可標記「已買／想買」同整 Playlist，每位用戶分開儲存，其他人睇唔到。</p>
+<p class="meta">封面圖同官網連結需要上網載入，其餘內容離線都睇到。用 GitHub 或 Google 登入後可標記「已買／想買」同整 Playlist，每位用戶分開儲存，其他人睇唔到。</p>
 <p class="meta"><b>絕版卡</b>：官網已停售嘅卡，價錢位顯示已絕版，唔作價；部份證據較弱會喺卡內註明。</p>
 <p class="meta"><b>地區人氣（Trending）</b>：官網 Trending 排序，唔係銷量；缺貨卡會被壓後，低排名唔代表低需求。</p>
 <p class="meta"><b>語言／口音</b>：按官網標籤，推斷唔到會標「未標示」，唔會亂估。</p>
@@ -98,17 +98,17 @@ const owned=listRows.filter(r=>r.status==='owned').length,wanted=listRows.filter
 const opts=[['','全部卡'],['owned',`已買 (${owned})`],['wanted',`想買 (${wanted})`],...allPlaylists().map(p=>[ 'pl:'+p,`♪ ${p} (${listRows.filter(r=>r.playlist===p).length})`])];
 box.innerHTML=opts.map(([v,label])=>`<button class="chip${sel.mine===v?' on':''}" data-mine="${esc(v)}">${esc(label)}</button>`).join('');
 box.querySelectorAll('[data-mine]').forEach(b=>b.onclick=()=>{sel.mine=b.dataset.mine;shown=60;renderMineFilters();render()})}
-function renderAuthPanel(){const btn=document.getElementById('auth-btn'),lo=document.getElementById('auth-logout'),st=document.getElementById('auth-status'),note=document.getElementById('auth-note');if(!btn)return;
+function renderAuthPanel(){const btn=document.getElementById('auth-btn'),gbtn=document.getElementById('auth-btn-google'),gnote=document.getElementById('auth-google-note'),lo=document.getElementById('auth-logout'),st=document.getElementById('auth-status'),note=document.getElementById('auth-note');if(!btn)return;
 window.__yotoAuthUser=authUser;window.__yotoSb=sb;
-if(!authEnabled){btn.style.display='none';if(lo)lo.hidden=true;st.textContent='';note.textContent='登入要喺網站（https）開先用到，離線檔案版唔支援登入。未登入都可以照常瀏覽卡片庫。';renderMineFilters();return}
+if(!authEnabled){btn.style.display='none';if(gbtn)gbtn.style.display='none';if(gnote)gnote.style.display='none';if(lo)lo.hidden=true;st.textContent='';note.textContent='登入要喺網站（https）開先用到，離線檔案版唔支援登入。未登入都可以照常瀏覽卡片庫。';renderMineFilters();return}
 note.textContent=window.__yotoSdkState==='failed'?'清單功能載入唔到（網絡/CDN 問題），重新整理頁面再試；登入掣照常撳得。':'清單只存喺你自己帳戶，其他人睇唔到。';
-if(authUser){const name=authUser.user_metadata?.user_name||authUser.user_metadata?.preferred_username||'GitHub 用戶';btn.style.display='none';if(lo)lo.hidden=false;st.textContent=`已登入：${name}`}
-else{btn.style.display='inline-flex';if(lo)lo.hidden=true;st.textContent=window.__yotoSdkState==='ready'?'未登入':'未登入（清單載入中…）'}
+if(authUser){const name=authUser.user_metadata?.user_name||authUser.user_metadata?.preferred_username||authUser.user_metadata?.full_name||authUser.email||'已登入用戶';btn.style.display='none';if(gbtn)gbtn.style.display='none';if(gnote)gnote.style.display='none';if(lo)lo.hidden=false;st.textContent=`已登入：${name}`}
+else{btn.style.display='inline-flex';if(gbtn)gbtn.style.display='inline-flex';if(gnote)gnote.style.display='';if(lo)lo.hidden=true;st.textContent=window.__yotoSdkState==='ready'?'未登入':'未登入（清單載入中…）'}
 renderMineFilters()}
 async function loadLists(){listRows=[];if(sb&&authUser){const {data,error}=await sb.from('user_lists').select('card_name,status,playlist').eq('user_id',authUser.id);if(error){console.warn(error);const n=document.getElementById('auth-note');if(n)n.textContent='讀唔到你嘅清單（資料表可能未建立）：'+error.message}else listRows=data||[]}rebuildByCard();renderAuthPanel();render()}
 function listControls(i){const c=CARDS[i];
 if(!authEnabled)return '<p class="meta">登入要喺網站版先用到，暫時標記唔到已買／想買／Playlist。</p>';
-if(!authUser)return '<p><a class="chip" style="display:inline-flex;align-items:center;min-height:44px;text-decoration:none;color:#222" href="https://zsztyzmbdjwldkidlnkj.supabase.co/auth/v1/authorize?provider=github&amp;redirect_to=https%3A%2F%2Flittleearsstoryhouse.github.io%2Fyoto-card-library%2F">用 GitHub 登入後標記已買／想買／Playlist</a></p>';
+if(!authUser)return '<p><a class="chip" style="display:inline-flex;align-items:center;min-height:44px;text-decoration:none;color:#222" href="https://zsztyzmbdjwldkidlnkj.supabase.co/auth/v1/authorize?provider=github&amp;redirect_to=https%3A%2F%2Flittleearsstoryhouse.github.io%2Fyoto-card-library%2F">用 GitHub 登入後標記已買／想買／Playlist</a> <a class="chip" style="display:inline-flex;align-items:center;min-height:44px;text-decoration:none;color:#222" href="https://zsztyzmbdjwldkidlnkj.supabase.co/auth/v1/authorize?provider=google&amp;redirect_to=https%3A%2F%2Flittleearsstoryhouse.github.io%2Fyoto-card-library%2F">用 Google 登入</a></p>';
 const e=byCard.get(c.name)||{status:'',playlists:new Set()};
 const pls=allPlaylists();
 return `<div style="background:#fff8f0;border:1px solid #ffe0c2;border-radius:10px;padding:10px;margin:10px 0"><b>我嘅清單</b>
