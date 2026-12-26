@@ -20,8 +20,7 @@ window.YOTO_AUTH_CONFIG={supabaseUrl:"https://zsztyzmbdjwldkidlnkj.supabase.co",
 <p class="meta"><b>家長標籤／英文難度</b>：方便快速篩選嘅參考分類，唔係官網評級；評分係你自己嘅 1–5 星。</p>
 <p class="meta"><b>價錢</b>：五地區原幣為準，港幣只係參考換算；未有售會寫「官網未有售」。</p>
 <p><b>港幣換算匯率（可改）</b></p><div class="fx" id="fx"></div>
-<p><button class="chip" onclick="exportJSON()">匯出修改 JSON</button> <button class="chip" onclick="exportHTML()">匯出更新後 HTML</button></p>
-<p class="meta">編輯會自動存喺呢部裝置瀏覽器；換裝置／清瀏覽器資料會唔見，記得匯出更新後 HTML 保存。</p></details>
+</details>
 <p id="count"></p><div class="grid" id="grid"></div><button class="more" id="more">顯示更多</button></main>
 <dialog id="dlg"><button onclick="dlg.close()" style="float:right">✕</button><div id="detail"></div></dialog>
 <script>
@@ -71,14 +70,11 @@ window.editCard=function(i){const c=CARDS[i];document.getElementById('editbox').
 <label>介紹 <textarea id="e_intro" style="width:100%" rows="3">${esc(c.intro_cantonese||'')}</textarea></label>
 <label>備註 <textarea id="e_notes" style="width:100%" rows="2">${esc(c.user_notes||'')}</textarea></label>
 <label>我嘅評分（1-5星）<input id="e_rating" type="number" min="1" max="5" value="${c.user_rating||''}"></label>
-<p><button class="chip on" onclick="saveCard(${i})">儲存</button></p><p class="meta">儲存後存喺呢部裝置瀏覽器；要永久保存請匯出更新後 HTML。</p>`};
+<p><button class="chip on" onclick="saveCard(${i})">儲存</button></p><p class="meta">儲存後存喺呢部裝置瀏覽器。</p>`};
 window.saveCard=function(i){const c=CARDS[i],old=c.name;const v=id=>document.getElementById(id).value.trim();
 Object.assign(c,{name:v('e_name')||old,scenes:v('e_scenes').split(/[,，]/).map(x=>x.trim()).filter(Boolean),types:v('e_types').split(/[,，]/).map(x=>x.trim()).filter(Boolean),age:v('e_age')||null,language:v('e_lang'),intro_cantonese:v('e_intro'),user_notes:v('e_notes'),user_rating:+v('e_rating')||null});
 c._age=ageBuckets(c.age);c._tags=tags(c);EDITS[old]={name:c.name,scenes:c.scenes,types:c.types,age:c.age,language:c.language,intro_cantonese:c.intro_cantonese,user_notes:c.user_notes,user_rating:c.user_rating};
 localStorage.yotoEdits=JSON.stringify(EDITS);alert('儲存咗 ✅');render();show(i)};
-function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
-window.exportJSON=function(){download('yoto-edits.json',JSON.stringify(EDITS,null,2),'application/json')};
-window.exportHTML=function(){const html='<!DOCTYPE html>\n'+document.documentElement.outerHTML.replace('</body>','<script>window.__EDITS='+JSON.stringify(EDITS).replace(/</g,'\\u003c')+'<\/script></body>');download('yoto-card-library.html',html,'text/html')};
 
 /* ===== 我嘅清單：Supabase GitHub 登入 + 已買/想買/Playlist ===== */
 const AUTH_CFG=window.YOTO_AUTH_CONFIG||{};
