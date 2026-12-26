@@ -6,12 +6,13 @@
 <section id="account-panel" style="background:#fff;border:1px solid #eee;border-radius:10px;margin:8px 0;padding:12px">
 <h2 style="margin:0 0 8px;font-size:17px">我嘅清單</h2>
 <p class="meta">用 GitHub 登入之後，可以標記「已買／想買」，同整自己嘅 Playlist，每位用戶分開儲存。</p>
-<p><button class="chip" disabled>用 GitHub 登入（未啟用）</button></p>
-<p class="meta">登入服務未接駁：需要網站管理員開免費 Supabase 項目並啟用 GitHub 登入，填入公開設定後先會啟用。未登入都可以照常瀏覽卡片庫。</p>
-<div><span class="tag">已買</span><span class="tag">想買</span><span class="tag">Playlist</span></div>
+<p><button class="chip" id="auth-btn" disabled>用 GitHub 登入（未啟用）</button> <span class="meta" id="auth-status"></span></p>
+<p class="meta" id="auth-note">登入未啟用：網站未填 Supabase anon public key。未登入都可以照常瀏覽卡片庫。</p>
+<div class="chips" id="mine-filters"></div>
 </section>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-window.YOTO_AUTH_CONFIG={supabaseUrl:"",supabaseAnonKey:""};
+window.YOTO_AUTH_CONFIG={supabaseUrl:"https://zsztyzmbdjwldkidlnkj.supabase.co",supabaseAnonKey:""};
 </script>
 <div id="filters"></div>
 <details><summary>港幣換算匯率（可改）</summary><div class="fx" id="fx"></div><p class="meta">原幣價錢為準，港幣只係參考換算。</p></details>
@@ -22,7 +23,7 @@ const CARDS=[{"name":"Bluey: The Beach and Other Stories","age":"0-5","runtime":
 let EDITS={};try{EDITS=JSON.parse(localStorage.yotoEdits||'{}')}catch(e){} if(window.__EDITS)EDITS={...window.__EDITS,...EDITS}; CARDS.forEach(c=>{if(EDITS[c.name])Object.assign(c,EDITS[c.name])});
 const REGIONS=['UK','US','CA','EU','AU'],CUR={UK:'GBP',US:'USD',CA:'CAD',EU:'EUR',AU:'AUD'};
 let fx={GBP:10.4,USD:7.8,CAD:5.6,EUR:9.1,AUD:5.1};try{fx={...fx,...JSON.parse(localStorage.yotoFx||'{}')}}catch(e){}
-const sel={scene:'',age:'',type:'',lang:'',accent:'',tag:'',diff:'',disc:'',sort:'AU'};
+const sel={scene:'',age:'',type:'',lang:'',accent:'',tag:'',diff:'',disc:'',sort:'AU',mine:''};
 function ageBuckets(a){if(!a)return['未標示'];const m=a.match(/(\d+)\s*-\s*(\d+)/),p=a.match(/(\d+)\+/);let lo,hi;if(m){lo=+m[1];hi=+m[2]}else if(p){lo=+p[1];hi=99}else return['未標示'];const b=[];if(lo<=2)b.push('0-2歲');if(lo<=5&&hi>=3)b.push('3-5歲');if(lo<=8&&hi>=6)b.push('6-8歲');if(hi>=9)b.push('9歲以上');return b}
 function tags(c){const t=[];if(c.scenes.includes('夜晚瞓覺'))t.push('催眠神卡');if(c.scenes.includes('交通工具'))t.push('搭車必備');if(c.interactive)t.push('有互動音效');if(c.scenes.includes('放電跟唱'))t.push('放電跟唱');return t}
 function diff(c){const a=c.age||'';if(/^[0-2]-/.test(a)||a.startsWith('0')||a.startsWith('1')||a.startsWith('2'))return'初學者友善';if(/^[6-9]/.test(a))return'進階長篇';return'一般'}
@@ -34,11 +35,11 @@ opts.forEach(o=>{const b=document.createElement('button');b.className='chip';b.t
 b.onclick=()=>{if(key==='disc')sel.disc=o==='絕版卡'?'1':'';else sel[key]=sel[key]===o&&key!=='sort'?'':o;box.querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));if(sel[key]===o||(key==='disc'&&((o==='絕版卡')==!!sel.disc)))b.classList.add('on');d.querySelector('summary').textContent=label+((key==='sort'?': '+o+' 人氣':sel[key]?': '+o:''));shown=60;render()};box.appendChild(b)});F.appendChild(d)});
 const fxEl=document.getElementById('fx');Object.keys(fx).forEach(k=>{fxEl.innerHTML+=`<label>${k} <input type="number" step="0.01" value="${fx[k]}" onchange="fx['${k}']=+this.value;localStorage.yotoFx=JSON.stringify(fx)"></label> `});
 let shown=60;const q=document.getElementById('q');q.oninput=()=>{shown=60;render()};
-function filtered(){const s=q.value.trim().toLowerCase();let r=CARDS.filter(c=>(!s||c.name.toLowerCase().includes(s))&&(!sel.disc||c.is_discontinued)&&(!sel.scene||c.scenes.includes(sel.scene))&&(!sel.age||c._age.includes(sel.age))&&(!sel.type||(c.types||[]).includes(sel.type))&&(!sel.lang||c.language===sel.lang)&&(!sel.accent||c.accents.includes(sel.accent))&&(!sel.tag||c._tags.includes(sel.tag))&&(!sel.diff||c._diff===sel.diff));
+function filtered(){const s=q.value.trim().toLowerCase();let r=CARDS.filter(c=>(!s||c.name.toLowerCase().includes(s))&&(!sel.disc||c.is_discontinued)&&(!sel.scene||c.scenes.includes(sel.scene))&&(!sel.age||c._age.includes(sel.age))&&(!sel.type||(c.types||[]).includes(sel.type))&&(!sel.lang||c.language===sel.lang)&&(!sel.accent||c.accents.includes(sel.accent))&&(!sel.tag||c._tags.includes(sel.tag))&&(!sel.diff||c._diff===sel.diff)&&mineMatch(c));
 r.sort((a,b)=>((a.ranks?.[sel.sort]??1e9)-(b.ranks?.[sel.sort]??1e9))||a.name.localeCompare(b.name));return r}
 function esc(s){return String(s??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]))}
 function render(){const r=filtered();document.getElementById('count').textContent=`顯示 ${Math.min(shown,r.length)} / ${r.length} 張`;
-document.getElementById('grid').innerHTML=r.slice(0,shown).map(c=>`<div class="card" onclick="show(${CARDS.indexOf(c)})">${c.cover?`<img loading="lazy" src="${esc(c.cover)}" alt="">`:`<div class="noimg">${esc(c.name)}</div>`}<div class="name">${esc(c.name)}</div><div class="meta">${c.is_discontinued?'已絕版 · ':''}${esc(c.scenes.join('、'))}${c.ranks?.[sel.sort]?` · ${sel.sort} 第 ${c.ranks[sel.sort]} 位`:''}</div></div>`).join('');
+document.getElementById('grid').innerHTML=r.slice(0,shown).map(c=>`<div class="card" onclick="show(${CARDS.indexOf(c)})">${c.cover?`<img loading="lazy" src="${esc(c.cover)}" alt="">`:`<div class="noimg">${esc(c.name)}</div>`}<div class="name">${esc(c.name)}</div><div class="meta">${c.is_discontinued?'已絕版 · ':''}${esc(c.scenes.join('、'))}${c.ranks?.[sel.sort]?` · ${sel.sort} 第 ${c.ranks[sel.sort]} 位`:''}</div>${listBadges(c)}</div>`).join('');
 document.getElementById('more').style.display=r.length>shown?'':'none'}
 document.getElementById('more').onclick=()=>{shown+=60;render()};
 function priceNum(p){const m=String(p||'').replace(/,/g,'').match(/[\d.]+/);return m?+m[0]:null}
@@ -52,6 +53,7 @@ document.getElementById('detail').innerHTML=`${c.cover?`<img class="big" src="${
 <p><b>套裝限制：</b>${esc(c.set_limit||'未標示')}</p>
 <p><b>曲目：</b>${c.track_count?c.track_count+' 首/段（曲目名請去官網產品頁睇）':'未標示'} · <b>Pixel 圖：</b>${c.pixel_count?c.pixel_count+' 個':'未標示'} · <b>官方試聽：</b>${c.has_preview?'有，去官網產品頁試聽':'未標示'}</p>
 <p><b>Yoto Club：</b>${club||'未標示'}</p>${c.discontinued_notes?`<p>${esc(c.discontinued_notes)}</p>`:''}${c.source_url?`<p><a href="${esc(c.source_url)}" target="_blank" rel="noopener">資料來源</a></p>`:''}
+<div id="listbox">${listControls(i)}</div>
 <p><button class="chip" onclick="editCard(${i})">✏️ 編輯呢張卡</button></p><div id="editbox"></div><table><tr><th>地區</th><th>價錢</th><th>港幣參考</th><th></th></tr>${rows}</table>`;
 document.getElementById('dlg').showModal()};
 window.editCard=function(i){const c=CARDS[i];document.getElementById('editbox').innerHTML=`<h3>編輯</h3>
@@ -71,5 +73,58 @@ localStorage.yotoEdits=JSON.stringify(EDITS);alert('儲存咗 ✅');render();sho
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
 window.exportJSON=function(){download('yoto-edits.json',JSON.stringify(EDITS,null,2),'application/json')};
 window.exportHTML=function(){const html='<!DOCTYPE html>\n'+document.documentElement.outerHTML.replace('</body>','<script>window.__EDITS='+JSON.stringify(EDITS).replace(/</g,'\\u003c')+'<\/script></body>');download('yoto-card-library.html',html,'text/html')};
-render();
+
+/* ===== 我嘅清單：Supabase GitHub 登入 + 已買/想買/Playlist ===== */
+const AUTH_CFG=window.YOTO_AUTH_CONFIG||{};
+let sb=null,authUser=null,listRows=[],byCard=new Map();
+const authEnabled=!!(AUTH_CFG.supabaseUrl&&AUTH_CFG.supabaseAnonKey&&/^https?:$/.test(location.protocol)&&window.supabase);
+function rebuildByCard(){byCard=new Map();listRows.forEach(r=>{if(!byCard.has(r.card_name))byCard.set(r.card_name,{status:'',playlists:new Set()});const e=byCard.get(r.card_name);if(r.status)e.status=r.status;if(r.playlist)e.playlists.add(r.playlist)})}
+function mineMatch(c){if(!sel.mine)return true;const e=byCard.get(c.name);if(!e)return false;if(sel.mine==='owned'||sel.mine==='wanted')return e.status===sel.mine;if(sel.mine.startsWith('pl:'))return e.playlists.has(sel.mine.slice(3));return true}
+function listBadges(c){const e=byCard.get(c.name);if(!e)return'';let h='';if(e.status)h+=`<span class="tag" style="background:#ffe0c2;font-weight:700">${e.status==='owned'?'✓ 已買':'♡ 想買'}</span>`;e.playlists.forEach(p=>{h+=`<span class="tag">♪ ${esc(p)}</span>`});return h?`<div>${h}</div>`:''}
+function allPlaylists(){return [...new Set(listRows.map(r=>r.playlist).filter(Boolean))].sort((a,b)=>a.localeCompare(b))}
+function renderMineFilters(){const box=document.getElementById('mine-filters');if(!box)return;if(!authUser){box.innerHTML='';return}
+const owned=listRows.filter(r=>r.status==='owned').length,wanted=listRows.filter(r=>r.status==='wanted').length;
+const opts=[['','全部卡'],['owned',`已買 (${owned})`],['wanted',`想買 (${wanted})`],...allPlaylists().map(p=>[ 'pl:'+p,`♪ ${p} (${listRows.filter(r=>r.playlist===p).length})`])];
+box.innerHTML=opts.map(([v,label])=>`<button class="chip${sel.mine===v?' on':''}" data-mine="${esc(v)}">${esc(label)}</button>`).join('');
+box.querySelectorAll('[data-mine]').forEach(b=>b.onclick=()=>{sel.mine=b.dataset.mine;shown=60;renderMineFilters();render()})}
+function renderAuthPanel(){const btn=document.getElementById('auth-btn'),st=document.getElementById('auth-status'),note=document.getElementById('auth-note');if(!btn)return;
+if(!authEnabled){btn.disabled=true;btn.textContent='用 GitHub 登入（未啟用）';st.textContent='';note.textContent=!AUTH_CFG.supabaseAnonKey?'登入未啟用：網站未填 Supabase anon public key（公開設定，唔係 secret）。未登入都可以照常瀏覽卡片庫。':'登入未啟用：要喺網站（http/https）開先用到，離線檔案版唔支援登入。未登入都可以照常瀏覽卡片庫。';renderMineFilters();return}
+note.textContent='清單只存喺你自己帳戶，其他人睇唔到。';
+if(authUser){const name=authUser.user_metadata?.user_name||authUser.user_metadata?.preferred_username||'GitHub 用戶';btn.disabled=false;btn.textContent='登出';btn.onclick=async()=>{await sb.auth.signOut()};st.textContent=`已登入：${name}`}
+else{btn.disabled=false;btn.textContent='用 GitHub 登入';btn.onclick=async()=>{btn.disabled=true;const {error}=await sb.auth.signInWithOAuth({provider:'github',options:{redirectTo:location.origin+location.pathname}});if(error){btn.disabled=false;alert('登入唔到：'+error.message)}};st.textContent='未登入'}
+renderMineFilters()}
+async function loadLists(){listRows=[];if(sb&&authUser){const {data,error}=await sb.from('user_lists').select('card_name,status,playlist').eq('user_id',authUser.id);if(error){console.warn(error);const n=document.getElementById('auth-note');if(n)n.textContent='讀唔到你嘅清單（資料表可能未建立）：'+error.message}else listRows=data||[]}rebuildByCard();renderAuthPanel();render()}
+function listControls(i){const c=CARDS[i];
+if(!authEnabled)return '<p class="meta">登入未啟用（未填 anon public key），暫時標記唔到已買／想買／Playlist。</p>';
+if(!authUser)return '<p><button class="chip" onclick="document.getElementById(\'auth-btn\').click()">用 GitHub 登入後標記已買／想買／Playlist</button></p>';
+const e=byCard.get(c.name)||{status:'',playlists:new Set()};
+const pls=allPlaylists();
+return `<div style="background:#fff8f0;border:1px solid #ffe0c2;border-radius:10px;padding:10px;margin:10px 0"><b>我嘅清單</b>
+<p><button class="chip${e.status==='owned'?' on':''}" onclick="toggleStatus(${i},'owned')">✓ 已買</button>
+<button class="chip${e.status==='wanted'?' on':''}" onclick="toggleStatus(${i},'wanted')">♡ 想買</button></p>
+<p class="meta">Playlist（撳一下加入／移除）：</p>
+<p>${pls.length?pls.map(p=>`<button class="chip${e.playlists.has(p)?' on':''}" data-pl="${esc(p)}" onclick="togglePlaylist(${i},this.dataset.pl)">♪ ${esc(p)}</button>`).join(' '):'<span class="meta">未有 Playlist，喺下面開一個。</span>'}</p>
+<p><input id="new-playlist" placeholder="新 Playlist 名，例如：睡前" maxlength="80" style="padding:8px;border:1px solid #ccc;border-radius:8px;max-width:60%">
+<button class="chip" onclick="addPlaylist(${i})">加入 Playlist</button></p></div>`}
+function refreshDetailList(i){const box=document.getElementById('listbox');if(box)box.innerHTML=listControls(i)}
+async function listError(error){if(error){alert('儲存唔到：'+error.message);return true}return false}
+window.toggleStatus=async function(i,status){const c=CARDS[i];const cur=(byCard.get(c.name)||{}).status||'';
+let {error}=await sb.from('user_lists').delete().eq('user_id',authUser.id).eq('card_name',c.name).eq('playlist','').in('status',['owned','wanted']);
+if(await listError(error))return;
+if(cur!==status){({error}=await sb.from('user_lists').insert({user_id:authUser.id,card_name:c.name,status,playlist:''}));if(await listError(error))return}
+await loadLists();refreshDetailList(i)};
+window.togglePlaylist=async function(i,playlist){const c=CARDS[i];const has=(byCard.get(c.name)||{playlists:new Set()}).playlists.has(playlist);
+const q=has?sb.from('user_lists').delete().eq('user_id',authUser.id).eq('card_name',c.name).eq('status','').eq('playlist',playlist)
+:sb.from('user_lists').insert({user_id:authUser.id,card_name:c.name,status:'',playlist});
+const {error}=await q;if(await listError(error))return;await loadLists();refreshDetailList(i)};
+window.addPlaylist=async function(i){const inp=document.getElementById('new-playlist');const name=(inp?.value||'').trim();if(!name){alert('請先填 Playlist 名');return}
+const c=CARDS[i];if((byCard.get(c.name)||{playlists:new Set()}).playlists.has(name)){alert('呢張卡已經喺呢個 Playlist');return}
+const {error}=await sb.from('user_lists').insert({user_id:authUser.id,card_name:c.name,status:'',playlist:name});
+if(await listError(error))return;await loadLists();refreshDetailList(i)};
+async function initAuth(){renderAuthPanel();if(!authEnabled)return;
+sb=window.supabase.createClient(AUTH_CFG.supabaseUrl,AUTH_CFG.supabaseAnonKey);
+const {data}=await sb.auth.getSession();authUser=data.session?.user||null;await loadLists();
+sb.auth.onAuthStateChange(async(_event,session)=>{const next=session?.user||null;if((next?.id||null)!==(authUser?.id||null)){authUser=next;if(!authUser)sel.mine='';await loadLists()}else{authUser=next;renderAuthPanel()}})}
+
+render();initAuth();
 </script></body></html>
