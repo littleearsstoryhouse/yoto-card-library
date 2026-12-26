@@ -4,12 +4,29 @@
 <body><header><h1>Yoto 卡片庫</h1><div class="sub">共 2427 張 · 更新 2026-12-26</div></header>
 <main><input type="search" id="q" placeholder="搜尋卡名…">
 <section id="account-panel" style="background:#fff;border:1px solid #eee;border-radius:10px;margin:8px 0;padding:12px">
-<h2 style="font-size:16px">我嘅清單</h2><button class="chip" id="auth-btn" disabled>用 GitHub 登入</button><span class="meta" id="auth-status"></span><span class="meta" id="auth-note"></span>
+<h2 style="font-size:16px">我嘅清單</h2><button type="button" class="chip" id="auth-btn" style="min-height:44px;padding:10px 18px;font-size:15px;font-weight:700;touch-action:manipulation;-webkit-tap-highlight-color:transparent;position:relative;z-index:2">用 GitHub 登入</button><span class="meta" id="auth-status">載入中…</span><span class="meta" id="auth-note"></span>
 <div class="chips" id="mine-filters"></div>
 </section>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 window.YOTO_AUTH_CONFIG={supabaseUrl:"https://zsztyzmbdjwldkidlnkj.supabase.co",supabaseAnonKey:"sb_publishable__I4YXoy35397fp5j8U7Hzw_QN9GzmZR"};
+/* 登入掣即刻綁定，唔等大頁面/CDN 載入；直接跳轉 Supabase OAuth，唔經 SDK 都得 */
+(function(){var btn=document.getElementById('auth-btn');if(!btn)return;
+btn.addEventListener('click',function(){
+ var st=document.getElementById('auth-status'),note=document.getElementById('auth-note');
+ if(window.__yotoAuthUser&&window.__yotoSb){btn.disabled=true;btn.textContent='登出中…';window.__yotoSb.auth.signOut().then(function(){location.reload()}).catch(function(){location.reload()});return}
+ if(!/^https?:$/.test(location.protocol)){if(note)note.textContent='登入要喺網站（https）開先用到，離線檔案版唔支援登入。';alert('登入要喺網站版先用到：https://littleearsstoryhouse.github.io/yoto-card-library/');return}
+ btn.disabled=true;btn.textContent='跳轉去 GitHub…';if(st)st.textContent='去緊 GitHub 登入頁…';
+ var cfg=window.YOTO_AUTH_CONFIG;
+ location.href=cfg.supabaseUrl+'/auth/v1/authorize?provider=github&redirect_to='+encodeURIComponent(location.origin+location.pathname);
+});})();
+/* Supabase SDK 非同步載入（俾清單功能用），失敗會試後備 CDN，再失敗都唔影響登入跳轉 */
+window.__yotoSdkState='loading';
+(function(){var urls=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2','https://unpkg.com/@supabase/supabase-js@2'];var i=0;
+function load(){if(i>=urls.length){window.__yotoSdkState='failed';if(window.__yotoOnSdk)window.__yotoOnSdk(false);return}
+ var sc=document.createElement('script');sc.src=urls[i++];sc.async=true;
+ sc.onload=function(){window.__yotoSdkState='ready';if(window.__yotoOnSdk)window.__yotoOnSdk(true)};
+ sc.onerror=load;document.head.appendChild(sc)}
+load();})();
 </script>
 <div id="filters"></div>
 <details><summary>關於／說明</summary>
@@ -79,7 +96,7 @@ localStorage.yotoEdits=JSON.stringify(EDITS);alert('儲存咗 ✅');render();sho
 /* ===== 我嘅清單：Supabase GitHub 登入 + 已買/想買/Playlist ===== */
 const AUTH_CFG=window.YOTO_AUTH_CONFIG||{};
 let sb=null,authUser=null,listRows=[],byCard=new Map();
-const authEnabled=!!(AUTH_CFG.supabaseUrl&&AUTH_CFG.supabaseAnonKey&&/^https?:$/.test(location.protocol)&&window.supabase);
+const authEnabled=!!(AUTH_CFG.supabaseUrl&&AUTH_CFG.supabaseAnonKey&&/^https?:$/.test(location.protocol));
 function rebuildByCard(){byCard=new Map();listRows.forEach(r=>{if(!byCard.has(r.card_name))byCard.set(r.card_name,{status:'',playlists:new Set()});const e=byCard.get(r.card_name);if(r.status)e.status=r.status;if(r.playlist)e.playlists.add(r.playlist)})}
 function mineMatch(c){if(!sel.mine)return true;const e=byCard.get(c.name);if(!e)return false;if(sel.mine==='owned'||sel.mine==='wanted')return e.status===sel.mine;if(sel.mine.startsWith('pl:'))return e.playlists.has(sel.mine.slice(3));return true}
 function listBadges(c){const e=byCard.get(c.name);if(!e)return'';let h='';if(e.status)h+=`<span class="tag" style="background:#ffe0c2;font-weight:700">${e.status==='owned'?'✓ 已買':'♡ 想買'}</span>`;e.playlists.forEach(p=>{h+=`<span class="tag">♪ ${esc(p)}</span>`});return h?`<div>${h}</div>`:''}
@@ -90,14 +107,15 @@ const opts=[['','全部卡'],['owned',`已買 (${owned})`],['wanted',`想買 (${
 box.innerHTML=opts.map(([v,label])=>`<button class="chip${sel.mine===v?' on':''}" data-mine="${esc(v)}">${esc(label)}</button>`).join('');
 box.querySelectorAll('[data-mine]').forEach(b=>b.onclick=()=>{sel.mine=b.dataset.mine;shown=60;renderMineFilters();render()})}
 function renderAuthPanel(){const btn=document.getElementById('auth-btn'),st=document.getElementById('auth-status'),note=document.getElementById('auth-note');if(!btn)return;
-if(!authEnabled){btn.disabled=true;btn.textContent='用 GitHub 登入（未啟用）';st.textContent='';note.textContent=!AUTH_CFG.supabaseAnonKey?'登入未啟用：網站未填 Supabase anon public key（公開設定，唔係 secret）。未登入都可以照常瀏覽卡片庫。':'登入未啟用：要喺網站（http/https）開先用到，離線檔案版唔支援登入。未登入都可以照常瀏覽卡片庫。';renderMineFilters();return}
-note.textContent='清單只存喺你自己帳戶，其他人睇唔到。';
-if(authUser){const name=authUser.user_metadata?.user_name||authUser.user_metadata?.preferred_username||'GitHub 用戶';btn.disabled=false;btn.textContent='登出';btn.onclick=async()=>{await sb.auth.signOut()};st.textContent=`已登入：${name}`}
-else{btn.disabled=false;btn.textContent='用 GitHub 登入';btn.onclick=async()=>{btn.disabled=true;const {error}=await sb.auth.signInWithOAuth({provider:'github',options:{redirectTo:location.origin+location.pathname}});if(error){btn.disabled=false;alert('登入唔到：'+error.message)}};st.textContent='未登入'}
+window.__yotoAuthUser=authUser;window.__yotoSb=sb;
+if(!authEnabled){btn.disabled=false;btn.textContent='用 GitHub 登入';st.textContent='';note.textContent='登入要喺網站（https）開先用到，離線檔案版唔支援登入。未登入都可以照常瀏覽卡片庫。';renderMineFilters();return}
+note.textContent=window.__yotoSdkState==='failed'?'清單功能載入唔到（網絡/CDN 問題），重新整理頁面再試；登入掣照常撳得。':'清單只存喺你自己帳戶，其他人睇唔到。';
+if(authUser){const name=authUser.user_metadata?.user_name||authUser.user_metadata?.preferred_username||'GitHub 用戶';btn.disabled=false;btn.textContent='登出';st.textContent=`已登入：${name}`}
+else{btn.disabled=false;btn.textContent='用 GitHub 登入';st.textContent=window.__yotoSdkState==='ready'?'未登入':'未登入（清單載入中…）'}
 renderMineFilters()}
 async function loadLists(){listRows=[];if(sb&&authUser){const {data,error}=await sb.from('user_lists').select('card_name,status,playlist').eq('user_id',authUser.id);if(error){console.warn(error);const n=document.getElementById('auth-note');if(n)n.textContent='讀唔到你嘅清單（資料表可能未建立）：'+error.message}else listRows=data||[]}rebuildByCard();renderAuthPanel();render()}
 function listControls(i){const c=CARDS[i];
-if(!authEnabled)return '<p class="meta">登入未啟用（未填 anon public key），暫時標記唔到已買／想買／Playlist。</p>';
+if(!authEnabled)return '<p class="meta">登入要喺網站版先用到，暫時標記唔到已買／想買／Playlist。</p>';
 if(!authUser)return '<p><button class="chip" onclick="document.getElementById(\'auth-btn\').click()">用 GitHub 登入後標記已買／想買／Playlist</button></p>';
 const e=byCard.get(c.name)||{status:'',playlists:new Set()};
 const pls=allPlaylists();
@@ -124,9 +142,13 @@ const c=CARDS[i];if((byCard.get(c.name)||{playlists:new Set()}).playlists.has(na
 const {error}=await sb.from('user_lists').insert({user_id:authUser.id,card_name:c.name,status:'',playlist:name});
 if(await listError(error))return;await loadLists();refreshDetailList(i)};
 async function initAuth(){renderAuthPanel();if(!authEnabled)return;
-sb=window.supabase.createClient(AUTH_CFG.supabaseUrl,AUTH_CFG.supabaseAnonKey);
-const {data}=await sb.auth.getSession();authUser=data.session?.user||null;await loadLists();
-sb.auth.onAuthStateChange(async(_event,session)=>{const next=session?.user||null;if((next?.id||null)!==(authUser?.id||null)){authUser=next;if(!authUser)sel.mine='';await loadLists()}else{authUser=next;renderAuthPanel()}})}
+try{
+if(!window.supabase){await new Promise(res=>{let done=false;const fin=()=>{if(!done){done=true;res()}};window.__yotoOnSdk=fin;setTimeout(fin,12000);if(window.__yotoSdkState!=='loading')fin()})}
+if(!window.supabase){renderAuthPanel();const n=document.getElementById('auth-note');if(n)n.textContent='清單功能載入唔到（網絡/CDN 問題），重新整理頁面再試；登入掣照常撳得，會直接去 GitHub 登入頁。';return}
+sb=window.supabase.createClient(AUTH_CFG.supabaseUrl,AUTH_CFG.supabaseAnonKey);window.__yotoSb=sb;
+const {data,error}=await sb.auth.getSession();if(error)throw error;authUser=data.session?.user||null;await loadLists();
+sb.auth.onAuthStateChange(async(_event,session)=>{const next=session?.user||null;if((next?.id||null)!==(authUser?.id||null)){authUser=next;if(!authUser)sel.mine='';await loadLists()}else{authUser=next;renderAuthPanel()}})
+}catch(e){console.warn(e);const n=document.getElementById('auth-note');if(n)n.textContent='登入狀態讀唔到：'+(e.message||e)+'（重新整理再試，登入掣照常撳得）';renderAuthPanel()}}
 
-render();initAuth();
+initAuth();render();
 </script></body></html>
